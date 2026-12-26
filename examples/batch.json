@@ -1,0 +1,78 @@
+[
+  {
+    "id": "baseline",
+    "scenario": {
+      "target_percent": 90,
+      "checks": [
+        {
+          "url": "api",
+          "time": 1,
+          "up": true,
+          "latency_ms": 20
+        },
+        {
+          "url": "api",
+          "time": 2,
+          "up": false,
+          "latency_ms": 100
+        },
+        {
+          "url": "api",
+          "time": 3,
+          "up": false,
+          "latency_ms": 100
+        },
+        {
+          "url": "api",
+          "time": 4,
+          "up": true,
+          "latency_ms": 30
+        },
+        {
+          "url": "db",
+          "time": 1,
+          "up": true,
+          "latency_ms": 10
+        }
+      ]
+    }
+  },
+  {
+    "id": "repeat",
+    "scenario": {
+      "target_percent": 90,
+      "checks": [
+        {
+          "url": "api",
+          "time": 1,
+          "up": true,
+          "latency_ms": 20
+        },
+        {
+          "url": "api",
+          "time": 2,
+          "up": false,
+          "latency_ms": 100
+        },
+        {
+          "url": "api",
+          "time": 3,
+          "up": false,
+          "latency_ms": 100
+        },
+        {
+          "url": "api",
+          "time": 4,
+          "up": true,
+          "latency_ms": 30
+        },
+        {
+          "url": "db",
+          "time": 1,
+          "up": true,
+          "latency_ms": 10
+        }
+      ]
+    }
+  }
+]
