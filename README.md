@@ -8,20 +8,29 @@ Availability percentages conceal useful operational detail. The goal of this mon
 
 The probe supports bounded HTTP checks, while the supplied report scenario replays already-recorded status and timing values. The independent incident analyzer groups events by service, opens and closes downtime windows and calculates mean recovery time and successful-check p95 latency.
 
+### Incident windows and recovery durations
+
+The recorded service observations drive an incident-window analysis. Successful check latencies are collected separately for the percentile.
+
 ```mermaid
 flowchart TD
-    A["Recorded health and latency checks"]
-    B["Aggregate SLA observations"]
-    C["Segment downtime windows"]
-    D["Service availability report"]
-    A --> B
-    A --> C
-    B --> D
-    C --> D
-    D --> E["CLI or local HTTP response"]
+    A["Recorded checks grouped by service"] --> B["Sort service observations by time"]
+    B --> C{"Next observation is up?"}
+    C -->|No| D{"Outage already open?"}
+    D -->|No| E["Open outage at observation time"]
+    D -->|Yes| F["Keep original outage start"]
+    C -->|Yes| G["Add successful latency"]
+    G --> H{"Outage open?"}
+    H -->|Yes| I["Close outage and record duration"]
+    H -->|No| J["Keep healthy state"]
+    E --> K{"More observations?"}
+    F --> K
+    I --> K
+    J --> K
+    K -->|Yes| C
+    K -->|No| L["Calculate recovery mean and p95 latency"]
+    L --> M["Service incident timeline"]
 ```
-
-The two branches use the same input. `incident_windows.py` contributes its own findings to the report assembled by `availability_report.py`, so the results can be inspected side by side.
 
 ## Getting started
 
