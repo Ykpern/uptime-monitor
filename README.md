@@ -1,126 +1,195 @@
 # Service Uptime Monitor
 
-Probe authorized HTTP endpoints and report availability, status code, latency and an aggregate uptime percentage. Accepts only HTTP(S) targets.
+[![Tests](https://github.com/Ykpern/uptime-monitor/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/uptime-monitor/actions/workflows/tests.yml)
 
-## Run
+Availability percentages conceal useful operational detail. The goal of this monitor is to connect health observations with outage duration and latency rather than reporting only a green or red state.
 
-```sh
-python http_probe.py http://127.0.0.1:8080 --checks 3 --interval 1
+## How it works
+
+The probe supports bounded HTTP checks, while the supplied report scenario replays already-recorded status and timing values. The independent incident analyzer groups events by service, opens and closes downtime windows and calculates mean recovery time and successful-check p95 latency.
+
+```mermaid
+flowchart TD
+    A["Recorded health and latency checks"]
+    B["Aggregate SLA observations"]
+    C["Segment downtime windows"]
+    D["Service availability report"]
+    A --> B
+    A --> C
+    B --> D
+    C --> D
+    D --> E["CLI or local HTTP response"]
 ```
 
-## Test
+The two branches use the same input. `incident_windows.py` contributes its own findings to the report assembled by `availability_report.py`, so the results can be inspected side by side.
+
+## Getting started
+
+**Requirements:** Python 3.12 (CI version). The repository has no third-party package installation step.
 
 ```sh
-python test_http_probe.py
+git clone https://github.com/Ykpern/uptime-monitor.git
+cd uptime-monitor
 ```
 
-This educational prototype uses Python 3.10+ and the standard library.
-
-## Design and implementation
-
-**Domain:** HTTP health checking
-
-Make bounded HTTP requests, measure elapsed monotonic time, convert exceptions and response codes into an availability observation.
-
-## Data contract and behavior
-
-Each observation contains URL, HTTP status, up flag and latency_ms. The aggregate is a percentage of successful probes.
-
-## Repository structure
-
-| File | Responsibility |
-|---|---|
-| http_probe.py | Core implementation and application entry point |
-| README.md | Usage and project documentation |
-| test_http_probe.py | Automated functional checks |
-| .github/workflows/tests.yml | GitHub Actions workflow |
-
-## Test coverage
-
-Aggregate availability and a mocked successful HTTP probe.
-
-The test suite runs locally without third-party dependencies or production credentials. Continuous integration executes the same project-level test command.
-
-## Engineering trade-offs and next steps
-
-This repository is a self-contained implementation prototype. For a larger or production deployment: Add scheduling, durable history and alert deduplication for authorized endpoints.
-
-## Advanced workflow
-
-Analyze a recorded multi-service uptime probe history, calculate service-level availability, latency percentiles and consecutive failure incidents.
-
-The advanced workflow loads a structured scenario, executes the domain-specific pipeline, and returns a reproducible JSON report. It can be run independently of the original demonstration.
+Run the complete example without starting a server:
 
 ```sh
 python report_cli.py --input examples/scenario.json --output report.json
-python test_availability_report.py
 ```
 
-### Extended structure
-
-| File | Responsibility |
-|---|---|
-| `availability_report.py` | Domain-specific workflow and report logic |
-| `report_cli.py` | JSON scenario validation, CLI and atomic report writing |
-| `examples/scenario.json` | Reproducible input fixture |
-| `test_availability_report.py` | Functional behavior, direct execution, CLI integration and malformed input tests |
-
-The scenario data is illustrative and can be changed locally. The original and extended test suites run independently in continuous integration.
-
-## Interactive development workbench
-
-Launch the local HTTP service to edit the scenario and view live execution results in a web interface.
-
-    python server.py --port 8000
-
-Open http://127.0.0.1:8000. The interface loads the sample scenario, validates JSON and invokes the domain-specific workflow through the local API. Results can be exported as JSON. The service binds to loopback and is intended for local development.
-
-### Local API
-
-| Method | Endpoint | Response |
-|---|---|---|
-| GET | /api/info | Project metadata |
-| GET | /api/scenario | Example input |
-| POST | /api/run | Workflow execution report |
-
-Integration verification: python test_server.py. The test starts an isolated local HTTP server, loads the frontend and scenario, submits a real workflow request, and checks invalid request handling.
-
-## Modular architecture and engineering analysis
-
-**Availability incident segmentation, MTTR and latency percentiles.** The domain-specific `incident_windows.py` module operates on the scenario data independently of the original implementation. Its result is included under `engineering_analysis` in every CLI and HTTP report. The analysis is local and uses the synthetic demonstration inputs in `examples/scenario.json`.
-
-| Module | Responsibility |
-|---|---|
-| `http_probe.py` | Core domain algorithms and models |
-| `availability_report.py` | Scenario orchestration and combined report |
-| `incident_windows.py` | Availability incident segmentation, MTTR and latency percentiles |
-| `report_cli.py` | Offline command-line execution |
-| `server.py` | Local HTTP API and web workbench |
-| `client.py` | HTTP client with structured errors and report output |
-| `test_http_probe.py`, `test_availability_report.py` | Core and scenario checks |
-| `test_incident_windows.py` | New analysis, report integration and input immutability |
-| `test_server.py`, `test_client.py` | Real local HTTP integration tests |
-
-Run the complete scenario offline:
+For the interactive workbench, start the local service:
 
 ```sh
-python report_cli.py --input examples/scenario.json
+python server.py --port 8000
 ```
 
-Alternatively, start `python server.py --port 8000` in one terminal and run the client in another:
+Visit <http://127.0.0.1:8000>. The page loads a sample scenario, lets you edit its JSON, sends it to the local workflow and displays the returned report. Use the export feature to save a JSON result.
+
+### Standalone domain tool
+
+With the loopback workbench running on port 8000, probe that local service three times. This command performs actual local HTTP requests, unlike the recorded scenario.
+
+```sh
+python http_probe.py http://127.0.0.1:8000 --checks 3 --interval 1
+```
+
+## Input and sample results
+
+`checks` has URL/service ID, numeric time, up/down status and latency; `target_percent` is the sample availability target.
+
+| Field | Shape in the fixture |
+| --- | --- |
+| `target_percent` | integer |
+| `checks` | array (5 items; object) |
+
+The shipped input in `examples/scenario.json` is reproduced below.
+
+```json
+{
+  "target_percent": 90,
+  "checks": [
+    {
+      "url": "api",
+      "time": 1,
+      "up": true,
+      "latency_ms": 20
+    },
+    {
+      "url": "api",
+      "time": 2,
+      "up": false,
+      "latency_ms": 100
+    },
+    {
+      "url": "api",
+      "time": 3,
+      "up": false,
+      "latency_ms": 100
+    },
+    {
+      "url": "api",
+      "time": 4,
+      "up": true,
+      "latency_ms": 30
+    },
+    {
+      "url": "db",
+      "time": 1,
+      "up": true,
+      "latency_ms": 10
+    }
+  ]
+}
+```
+
+### What to look for in the report
+
+The values below come from an actual local run of the shipped fixture. Arrays and long objects are summarized where necessary; the full command output contains every field. Timings, random IDs or platform-dependent measurements can vary.
+
+| Result field | Meaning | Sample result |
+| --- | --- | --- |
+| `breached` | Services below the target | `["api"]` |
+| `engineering_analysis.services.api.mttr` | Sample API mean recovery interval | `2.0` |
+| `engineering_analysis.services.api.p95_latency_ms` | Successful-check latency percentile | `30` |
+
+The `engineering_analysis` section comes from `incident_windows.py`. It uses the assumptions described in the implementation notes above.
+
+### Experiment
+
+Change a failed check to successful and inspect the recovery interval and SLA result.
+
+## Repository map
+
+| File or directory | Responsibility |
+| --- | --- |
+| [`http_probe.py`](http_probe.py) | Aggregate SLA observations. |
+| [`availability_report.py`](availability_report.py) | Parse the current scenario and assemble the primary and independent reports. |
+| [`incident_windows.py`](incident_windows.py) | Segment downtime windows. |
+| [`examples/scenario.json`](examples/scenario.json) | Reproducible input used by the report and tests. |
+| `report_cli.py` | Offline JSON entry point, validation and optional atomic report output. |
+| `server.py` | Loopback HTTP API and static workbench assets. |
+| `client.py` | Local HTTP client with JSON responses and structured errors. |
+| `batch_runner.py` / `examples/batch.json` | Bounded concurrent execution and its runnable input. |
+| `dashboard/` | HTML, CSS and JavaScript for the scenario editor and report view. |
+| `test_*` | Standalone core tests plus scenario, analysis and integration verification. |
+| `.github/workflows/tests.yml` | CI commands for the repository. |
+
+## Local API and batch execution
+
+The service listens on loopback; it is for development rather than public deployment. While the server is running, the Python client can execute the same scenario through HTTP:
 
 ```sh
 python client.py --port 8000 --input examples/scenario.json --output report.json
 ```
 
-Run all tests with `python -m unittest discover` and the individual scripts listed in CI (the original assertion-based checks also run as standalone scripts).
+| Method | Endpoint | Behavior |
+| --- | --- | --- |
+| `GET` | `/api/info` | Project title and request-size metadata. |
+| `GET` | `/api/scenario` | Complete sample scenario. |
+| `POST` | `/api/run` | Accept one JSON scenario and return its report. |
+| `POST` | `/api/batch` | Accept `{ "items": [...], "workers": 2 }` and return ordered per-scenario results. |
 
-## Concurrent scenario batches
+Example of an equivalent request in PowerShell (with the server running):
 
-`batch_runner.py` executes a bounded batch of up to 16 scenarios with up to four workers. Results retain input order, each successful scenario has a canonical SHA-256 input fingerprint, and an invalid entry does not abort unrelated entries. Example:
+```powershell
+curl.exe -s -H "Content-Type: application/json" --data-binary "@examples/scenario.json" http://127.0.0.1:8000/api/run
+```
+
+Run several scenarios locally without HTTP:
 
 ```sh
 python batch_runner.py examples/batch.json --workers 2
 ```
 
-The local HTTP API also accepts `POST /api/batch` with `{"items": [...], "workers": 2}`. Each item has an `id` and a `scenario` object. The client exposes `ScenarioClient.batch(items, workers)`; `test_batch_runner.py` verifies both local execution and live HTTP transport. Inputs and reports are not persisted unless an output is explicitly requested.
+Each batch entry includes a unique ID and a scenario object. The batch runner accepts up to sixteen scenarios and four workers, preserves input order, isolates invalid entries and includes a SHA-256 fingerprint of each successful input. No report is written unless an output path is explicitly requested.
+
+## Tests
+
+Core checks: Aggregate availability and a mocked successful HTTP probe.
+
+The scenario and `incident_windows.py` tests check sample-specific behavior, the merged report and preservation of the input. Server and client tests make real loopback HTTP requests; the batch tests cover bounded execution, order and failure isolation.
+
+A regression check from [`test_incident_windows.py`](test_incident_windows.py) pins the following sample expectations (excerpt):
+
+```python
+self.assertEqual(report['services']['api']['mttr'], 2)
+self.assertEqual(report['services']['api']['p95_latency_ms'], 30)
+```
+
+Run the same standalone test scripts configured in GitHub Actions:
+
+```sh
+python test_http_probe.py
+python test_availability_report.py
+python test_server.py
+python test_incident_windows.py
+python test_client.py
+python test_batch_runner.py
+```
+
+## Scope and trade-offs
+
+Sampling does not prove exact real-world downtime; the example uses supplied observations rather than an always-on monitoring service.
+
+A natural next step would be to add scheduling, durable history and alert deduplication for authorized endpoints.
